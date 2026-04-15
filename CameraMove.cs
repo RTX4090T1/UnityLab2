@@ -1,62 +1,102 @@
 ﻿using UnityEngine;
 
-public class FirstPersonCameraController : MonoBehaviour
+[RequireComponent(typeof(Rigidbody))]
+public class PlayerMovement6 : MonoBehaviour
 {
-    public float mouseSensitivityX = 200f;
-    public float mouseSensitivityY = 200f;
-    public float minPitch = -80f;
-    public float maxPitch = 80f;
+    [Header("Movement")]
     public float moveSpeed = 5f;
-    public Camera playerCamera;
 
-    private float _pitch = 0f;
-    private float _yaw = 0f;
+    [Header("Jump")]
+    public float jumpForce = 7f;
 
-    void Start()
+    [Tooltip("Точка під ногами для перевірки землі")]
+    public Transform groundCheck;
+
+    [Tooltip("Радіус сфери перевірки землі")]
+    public float groundCheckRadius = 0.25f;
+
+    [Tooltip("Які шари вважаються землею")]
+    public LayerMask groundLayers;
+
+    [Tooltip("Мінімальний час між стрибками (секунди)")]
+    public float jumpCooldown = 0.1f;
+
+    private Rigidbody _rb;
+    private bool _isGrounded;
+    private float _lastJumpTime = -999f;
+
+    void Awake()
     {
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-
-        Vector3 euler = transform.eulerAngles;
-        _yaw = euler.y;
-
-        if (playerCamera != null)
-        {
-            _pitch = playerCamera.transform.localEulerAngles.x;
-        }
+        _rb = GetComponent<Rigidbody>();
     }
 
     void Update()
     {
-        HandleMouseLook();
+        UpdateGrounded();
         HandleMovement();
+        HandleJump();
     }
 
-    void HandleMouseLook()
+    void UpdateGrounded()
     {
-        if (playerCamera == null)
-            return;
+        Vector3 checkPos = groundCheck == null
+            ? transform.position + Vector3.down * 0.9f
+            : groundCheck.position;
 
-        float mouseX = Input.GetAxis("Mouse X") * mouseSensitivityX * Time.deltaTime;
-        float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivityY * Time.deltaTime;
-
-        _yaw += mouseX;
-        transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
-
-        _pitch -= mouseY;
-        _pitch = Mathf.Clamp(_pitch, minPitch, maxPitch);
-
-        playerCamera.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+        // проста сфера під ногами
+        _isGrounded = Physics.CheckSphere(
+            checkPos,
+            groundCheckRadius,
+            groundLayers,
+            QueryTriggerInteraction.Ignore
+        );
     }
 
     void HandleMovement()
     {
-        float horizontal = Input.GetAxis("Horizontal");
-        float vertical = Input.GetAxis("Vertical");
+        float h = Input.GetAxis("Horizontal");
+        float v = Input.GetAxis("Vertical");
 
-        Vector3 moveDirection = transform.right * horizontal + transform.forward * vertical;
-        moveDirection.y = 0f;
+        Vector3 moveDir = transform.right * h + transform.forward * v;
+        moveDir.y = 0f;
 
-        transform.position += moveDirection * moveSpeed * Time.deltaTime;
+        Vector3 currentVel = _rb.linearVelocity;
+        Vector3 desiredHor = moveDir.normalized * moveSpeed;
+
+        _rb.linearVelocity = new Vector3(desiredHor.x, currentVel.y, desiredHor.z);
+    }
+
+    void HandleJump()
+    {
+        bool cooldownReady = Time.time >= _lastJumpTime + jumpCooldown;
+        bool fallingOrStill = _rb.linearVelocity.y <= 0.05f;
+        bool canJumpNow = _isGrounded && cooldownReady && fallingOrStill;
+
+        // DEBUG – подивитись, чому не стрибає
+        if (Input.GetKeyDown(KeyCode.Space))
+        {
+            Debug.Log($"Space pressed. grounded={_isGrounded}, cooldownReady={cooldownReady}, vy={_rb.linearVelocity.y}");
+        }
+
+        if (Input.GetKeyDown(KeyCode.Space) && canJumpNow)
+        {
+            _lastJumpTime = Time.time;
+
+            Vector3 v = _rb.linearVelocity;
+            v.y = 0f;
+            _rb.linearVelocity = v;
+
+            _rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
+        }
+    }
+
+    void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.yellow;
+        Vector3 checkPos = groundCheck == null
+            ? transform.position + Vector3.down * 0.9f
+            : groundCheck.position;
+
+        Gizmos.DrawWireSphere(checkPos, groundCheckRadius);
     }
 }

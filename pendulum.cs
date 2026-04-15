@@ -3,10 +3,10 @@
 public class Pendulum : MonoBehaviour
 {
     [Tooltip("Максимальне відхилення маятника від вертикалі (в градусах)")]
-    public float maxAngle = 80f;
+    public float maxAngle = 10f;
 
     [Tooltip("Частота коливань (кількість повних коливань за секунду)")]
-    public float frequency = 2f;
+    public float frequency = 3f;
 
     private float _time;
 
